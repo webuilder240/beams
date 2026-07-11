@@ -13,6 +13,13 @@
 | **Tester** | 実装が**要件を満たすかのQA**（受け入れ条件の照合） | コード品質レビュー（それは Reviewer） |
 | **Reviewer**（`reviewer` スキル） | **コード品質**・設計制約遵守・重複/単純化/効率のレビュー、指摘出し | ファイル編集（リファクタ実装は Coder） |
 
+## モデルアサイン
+
+Coder・Tester を `Agent` ツールで起動する際のモデル指定方針。
+
+- **Coder**: 必ず `model: "sonnet"`（Sonnet 5）を指定して固定する。初回実装（実行フロー手順3）・リファクタリング（同手順7）のいずれも Coder による実装のため、両方とも `model: "sonnet"` を指定する。
+- **Tester**: `model` は指定せず、セッションのモデルをそのまま継承させる（Opus 以上のモデルでの実行を想定・許容する）。
+
 ## 最重要ルール: マネージャーは実装しない
 
 - アプリコード・ビュー・**スペック**・マイグレーション・設定ファイル等、プロダクトに残るあらゆるコード/ファイルの作成・編集は**必ず Coder に依頼**する。
@@ -27,12 +34,13 @@ Coder・Tester・Reviewer を**並行起動しない**。
 0. **分解の有無を判定**: 分解済みタスク（`docs/tasks/NN-*.md`）が無ければ先に分解（`/breakdown` 相当）し、ユーザー承認を得る。
 1. **着手前確認**: `CLAUDE.md` と対象タスクを実読。**タスクファイルが唯一の正の要件**。未決事項・要件衝突は**着手前にユーザーへ確認**（独断で前提を作文しない）。基線テストが green か確認。
 2. **ブランチ準備**: main・統合ブランチで直接実装しない。トピック単位で**専用ブランチ**（`feat/NN-...` 等）を切る。Coder は **git worktree で物理隔離**（`isolation: "worktree"`）して作業させる。
-3. **Coder 実装**: TDD（Red→Green→Refactor）。人間がわかる単位でコミット、`docs/tasks/progress/NN-*.md` に時系列ログ、チェックボックス/ステータス更新。
+3. **Coder 実装**（`model: "sonnet"` 固定）: TDD（Red→Green→Refactor）。人間がわかる単位でコミット、`docs/tasks/progress/NN-*.md` に時系列ログ、チェックボックス/ステータス更新。
 4. **マネージャーが実測検証**（報告を鵜呑みにしない）。下記「検証規律」。
-5. **Tester QA**: 受け入れ条件を1つずつ照合。要修正なら 3 に戻す。
+5. **Tester QA**（`model` 指定なし＝セッション継承、Opus 以上を想定）: 受け入れ条件を1つずつ照合。要修正なら 3 に戻す。
 6. **Reviewer レビュー**（Tester PASS 後）: `reviewer` スキルで品質レビュー、指摘を `must`/`should`/`nice-to-have` で出す。
-7. **リファクタリング**: Reviewer の `must`/`should` を **Coder が**実装（マネージャーはやらない）。振る舞いを変えず、再度 green・カバレッジ85%以上・rubocop クリーンをマネージャーが再現。
+7. **リファクタリング**（`model: "sonnet"` 固定）: Reviewer の `must`/`should` を **Coder が**実装（マネージャーはやらない）。振る舞いを変えず、再度 green・カバレッジ85%以上・rubocop クリーンをマネージャーが再現。
 8. **完了化**: Tester PASS・Reviewer指摘対応済み・マネージャーの実測確認後に `00-overview.md` / `PROGRESS_LOG.md` を完了へ更新。次トピックへ。
+9. **後処理（クリーンアップ）**: トピックの作業完了時、および PR が main にマージされた後に、使い終わった git worktree（`.claude/worktrees/` 配下）とローカルブランチを掃除する。手順は下記「後処理（クリーンアップ）」。
 
 ## マネージャーの作業記録（管理ログ）
 
@@ -66,4 +74,15 @@ Coder が書く詳細な実装ログ（`docs/tasks/progress/NN-*.md`）とは**�
 ## Pull Request
 
 - 作成指示があったら**必ずテンプレート `.github/PULL_REQUEST_TEMPLATE.md` を使う**。チェック項目（テスト件数・カバレッジ等）は**実測値で埋める**（偽の数値禁止）。本文末尾に `🤖 Generated with [Claude Code](https://claude.com/claude-code)`。
+
+## 後処理（クリーンアップ）
+
+トピックの作業が完了したとき、および PR が main にマージされた後に、使い終わった git worktree（`.claude/worktrees/` 配下）とローカルブランチを掃除する。
+
+1. 対象ブランチが main にマージ済みであることを `git branch --merged main` で確認する。
+2. `git worktree remove <path>` で該当 worktree を削除する。
+3. `git branch -d <branch>` でローカルブランチを削除する（**`-D` は使わない**。未マージのブランチ・worktree は削除しない）。
+4. `git worktree prune` で残骸を整理する。
+
+PR のマージは agent-team のセッション外（別セッション・別ユーザーのレビュー後等）で起きることも多いため、**このクリーンアップは agent-team 実行中に限らず、通常の Claude Code セッションや手動で実施してもよい**。削除は復元が難しい操作のため、マージ済み確認（手順1）を経ていないブランチ・worktree は消さないこと。
 
